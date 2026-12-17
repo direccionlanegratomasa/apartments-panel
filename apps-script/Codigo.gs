@@ -35,6 +35,7 @@ function doPost(e){
   try {
     if (d.accion === 'entrar') return salida_(entrar_(d));
     if (d.accion === 'datos'){ var u = sesion_(d.token); return salida_({ ok: true, usuario: u, datos: leerDatos_() }); }
+    if (d.accion === 'grupoResumen') return salida_(grupoResumen_(d));   // portal del grupo
     if (d.accion === 'salir'){ cerrarSesion_(d.token); return salida_({ ok: true }); }
     return salida_({ ok: false, error: 'Acción no válida.' });
   } catch (err){ return salida_({ ok: false, error: err.message || String(err), codigo: err.codigo || '' }); }
@@ -264,4 +265,25 @@ function apDiagnostico(){
   var inr = hoja_(L, 'Informes'); Logger.log('Informes filas 2-8: ' + JSON.stringify(inr.slice(2, 9).map(function(r){ return r.slice(0, 4).map(function(v){ return [v, typeof v]; }); })));
   var ca = hoja_(L, 'Cancelaciones'); Logger.log('Cancelaciones 2-5: ' + JSON.stringify(ca.slice(2, 6)));
   var M = resumenAnual_(ra); Logger.log('Enero interpretado: ' + JSON.stringify(M[0]));
+}
+
+/* ---------------- Portal del grupo ----------------
+   El script «Portal del grupo» (misma cuenta) pide aquí el resumen. Se identifica con su «identity token» de Google:
+   no hay claves que copiar. Solo contesta a las cuentas de la propiedad GRUPO_CUENTA (si no existe, direccion.lanegratomasa@gmail.com). */
+function grupoCuenta_(idToken){
+  if (typeof idToken !== 'string' || idToken.length < 100 || idToken.length > 6000) return '';
+  var r = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) return '';
+  var t = JSON.parse(r.getContentText()), email = String(t.email || '').toLowerCase();
+  var permitidas = String(prop_('GRUPO_CUENTA', 'direccion.lanegratomasa@gmail.com')).toLowerCase().split(',').map(function(x){ return x.trim(); });
+  if (t.iss !== 'https://accounts.google.com' && t.iss !== 'accounts.google.com') return '';
+  if (String(t.email_verified) !== 'true' || permitidas.indexOf(email) < 0) return '';
+  if (!(Number(t.exp) * 1000 > Date.now())) return '';
+  return email;
+}
+function grupoResumen_(d){
+  if (!grupoCuenta_(d && d.idToken)) throw falla_('No autorizado.');
+  var D = leerDatos_(), G = D.gastos && D.gastos.centros && D.gastos.centros[0];
+  return { ok: true, informe: D.informe, diario: D.diario, mensual: D.mensual, plazas: (D.apartamentos || []).length || 6,
+    gastos: G ? { anio: D.gastos.anio, ultimoAsiento: D.gastos.ultimoAsiento, meses: G.meses } : null, generado: new Date().toISOString() };
 }
