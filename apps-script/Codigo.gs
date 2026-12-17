@@ -119,6 +119,7 @@ function num_(v){
   if (!/\d/.test(s)) return 0;
   if (s.indexOf(',') >= 0 && s.indexOf('.') >= 0) s = s.replace(/\./g, '').replace(',', '.');
   else if (s.indexOf(',') >= 0) s = s.replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');   // 12.345 = doce mil
   var n = Number(s); return isFinite(n) ? n : 0;
 }
 function fechaMarca_(v){   // ¿es la cabecera de un mes? devuelve {y, m} o null
