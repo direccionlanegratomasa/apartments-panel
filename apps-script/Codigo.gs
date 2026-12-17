@@ -149,7 +149,7 @@ function informesDia_(filas){
     for (var k = 1; k <= 6 && r + k < filas.length; k++) bloque[String(filas[r + k][0]).trim()] = filas[r + k];
     var g = function(nombre, c){ var f = bloque[nombre]; return f ? num_(f[c]) || 0 : 0; };
     for (var c = 1; c < filas[r].length; c++){
-      var d = filas[r][c]; d = typeof d === 'number' ? d : parseInt(d, 10); if (!(d >= 1 && d <= 31)) continue;
+      var d = filas[r][c]; d = typeof d === 'number' ? d : parseInt(d, 10); if (!(d >= 1 && d <= new Date(cab.y, cab.m, 0).getDate())) continue;
       var f = cab.y + '-' + ('0' + cab.m).slice(-2) + '-' + ('0' + d).slice(-2);
       dias[f] = { oc: Math.round(g('Total Ocupadas', c)), pax: Math.round(g('PAX', c)), ing: Math.round(g('Ingreso Reservas día', c) * 100) / 100, cob: Math.round(g('Cobros producidos', c) * 100) / 100 };
     }
