@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#4DB3F0">
+<meta name="robots" content="noindex">
+<title>apARTments · panel de socios</title>
+<meta name="claude:search" content="Panel de socios de unos apartamentos de alquiler vacacional, en tonos azules. Tras entrar con usuario y contraseña muestra ingresos, noches vendidas, ocupación, precio medio y RevPAR de cada mes frente al año anterior, la ocupación día a día, las reservas ya confirmadas y las cancelaciones. Parecido a un cuadro de mando hotelero.">
+<style>
+/*FUENTES*/
+/*BASE*/
+/* ---------- apARTments ---------- */
+.marca-ap{ display:flex; align-items:center; gap:12px; }
+.marca-ap .logo{ width:54px; height:54px; border:3px solid var(--tinta); border-radius:12px; background:var(--tinta); display:flex; align-items:center; justify-content:center; }
+.marca-ap .logo svg{ width:34px; height:34px; }
+.marca-ap .pal{ font-size:30px; font-weight:700; letter-spacing:-.03em; line-height:1; }
+.marca-ap .pal em{ font-style:normal; color:#fff; background:var(--tinta); padding:0 6px; border-radius:6px; margin:0 1px; }
+.marca-ap .pal small{ display:block; font-size:13px; font-weight:500; letter-spacing:0; margin-top:4px; color:#16365C; }
+.cab-usr{ display:flex; align-items:center; gap:10px; justify-content:flex-end; }
+.cab-usr .enlace{ font-size:14px; }
+.grupo{ display:flex; align-items:flex-end; gap:3px; height:100%; flex:1 1 0; min-width:14px; padding:0 2px; background:none; border:0; }
+.grupo i{ flex:1 1 0; display:block; border:2px solid var(--tinta); border-bottom:0; border-radius:3px 3px 0 0; min-height:0; }
+.grupo i.a25{ background:#B5C7DD; } .grupo i.a26{ background:var(--amarillo); }
+.grupo[aria-pressed="true"]{ background:rgba(77,179,240,.14); border-radius:4px 4px 0 0; }
+.grupo i.fut{ background:repeating-linear-gradient(135deg, var(--amarillo) 0 5px, #E3F2FC 5px 10px); }
+.dia{ flex:1 1 0; min-width:7px; height:100%; display:flex; flex-direction:column; justify-content:flex-end; background:none; border:0; padding:0; }
+.dia i{ display:block; border:2px solid var(--tinta); border-bottom:0; border-radius:3px 3px 0 0; background:var(--amarillo); }
+.dia.fut i{ background:repeating-linear-gradient(135deg, var(--amarillo) 0 4px, #E3F2FC 4px 8px); }
+.dia[aria-pressed="true"] i{ box-shadow:0 0 0 3px var(--amarillo); }
+.tabla{ width:100%; border-collapse:collapse; font-size:15px; }
+.tabla th, .tabla td{ padding:9px 8px; border-bottom:1px solid var(--linea); text-align:right; white-space:nowrap; }
+.tabla th:first-child, .tabla td:first-child{ text-align:left; }
+.tabla thead th{ font-size:13px; color:var(--suave); font-weight:500; border-bottom:2px solid var(--tinta); }
+.tabla tr.tot td{ font-weight:700; border-top:2px solid var(--tinta); border-bottom:0; }
+.tabla .sube{ color:var(--sube); font-weight:700; } .tabla .baja{ color:var(--baja); font-weight:700; }
+.tabla tr.fut td{ color:var(--suave); }
+.tabla-env{ overflow-x:auto; }
+.aptos{ display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.aptos div{ border:2px solid var(--tinta); border-radius:10px; padding:12px; background:var(--blanco); }
+.aptos b{ display:block; font-size:18px; } .aptos small{ color:var(--suave); }
+.pendiente{ border:2px dashed var(--amarillo-borde); background:var(--amarillo-claro); border-radius:10px; padding:18px; }
+.acceso .campo{ margin-bottom:12px; }
+</style>
+</head>
+<body>
+<header class="cab"><div class="cab-in">
+  <div class="marca-ap" aria-label="apARTments">
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#4DB3F0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg></div>
+    <div class="pal">ap<em>ART</em>ments<small>Alquiler vacacional · Madrid</small></div>
+  </div>
+  <div class="cab-txt" id="cab-txt"><b>Panel de socios</b><small>Acceso con usuario y contraseña</small></div>
+</div></header>
+<nav class="tabs oculto" id="tabs" aria-label="Secciones"><div class="tabs-in" role="tablist" id="tabs-in"></div></nav>
+<main class="pag" id="pag"></main>
+
+<script>
+(function(){
+'use strict';
+/* ====== apARTments · panel de socios ======
+   La página no lleva datos: se los pide al Apps Script «Panel apARTments» (API), que comprueba usuario y contraseña
+   y lee cada mañana los informes de Avirato y la contabilidad de los apartamentos en Drive. */
+var API = '__API__';
+var USUARIOS = ['Carlos', 'Laura', 'Jorge'];
+var MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+var MES3 = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+var DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+var SES = 'apartments_sesion_v1';
+var S = { D: null, usuario: '', vista: 'resumen', res: { modo: 'mes', anio: 2026, mes: 0, dia: '', desde: '', hasta: '' }, evo: { metrica: 'ingr' }, ocu: { mes: '' , dia: '' } };
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); }
+function fmtN(x, dec){ dec = dec || 0; var neg = x < 0; x = Math.abs(Math.round(x * Math.pow(10, dec)) / Math.pow(10, dec)); var p = x.toFixed(dec).split('.'); var ent = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return (neg ? '\u2212' : '') + ent + (p[1] ? ',' + p[1] : ''); }
+function eur(x){ return fmtN(x, 0) + '\u00a0€'; }
+function eur2(x){ return fmtN(x, 2) + '\u00a0€'; }
+function pct(x, dec){ return fmtN(x, dec == null ? 1 : dec) + '\u00a0%'; }
+function varPct(a, b){ return b ? (a - b) / Math.abs(b) * 100 : null; }
+var TRI_UP = '<svg viewBox="0 0 10 10"><path d="M5 1 9.5 9h-9z"/></svg>', TRI_DN = '<svg viewBox="0 0 10 10"><path d="M5 9 .5 1h9z"/></svg>';
+function delta(a, b, opts){
+  opts = opts || {};
+  if (b == null || !isFinite(b) || b === 0 && !opts.pp) return '';
+  var v = opts.pp ? a - b : varPct(a, b); if (v == null || !isFinite(v)) return '';
+  var cls = Math.abs(v) < 0.05 ? 'igual' : (v > 0) !== !!opts.inv ? 'sube' : 'baja';
+  return '<span class="delta ' + cls + '">' + (v > 0.05 ? TRI_UP : v < -0.05 ? TRI_DN : '') + (v > 0 ? '+' : '') + fmtN(v, 1) + (opts.pp ? '\u00a0p.p.' : '\u00a0%') + '</span>';
+}
+function dTxt(a, b, opts){ opts = opts || {}; if (b == null || !isFinite(b) || b === 0 && !opts.pp) return ''; var v = opts.pp ? a - b : varPct(a, b); var cls = Math.abs(v) < 0.05 ? 'igual' : (v > 0) !== !!opts.inv ? 'sube' : 'baja'; return '<div class="d ' + cls + '">' + (v > 0.05 ? TRI_UP : v < -0.05 ? TRI_DN : '') + (v > 0 ? '+' : '') + fmtN(v, 1) + (opts.pp ? ' p.p.' : ' %') + (esDias() ? ' vs anterior' : ' vs ' + (S.res.anio - 1)) + '</div>'; }
+function diasMes(y, m){ return new Date(y, m + 1, 0).getDate(); }
+function hoyInforme(){ return S.D.informe; }   // fecha del último informe (AAAA-MM-DD)
+
+/* ---------- Servicio ---------- */
+async function api(accion, datos){
+  var r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ accion: accion }, datos || {})) });
+  var j; try { j = await r.json(); } catch (e){ throw new Error('El servicio no responde. Inténtalo en un momento.'); }
+  if (!j.ok){ var er = new Error(j.error || 'Error del servicio.'); er.codigo = j.codigo || ''; throw er; }
+  return j;
+}
+function guardarSes(u, t){ try { localStorage.setItem(SES, JSON.stringify({ u: u, t: t })); } catch (e){} }
+function leerSes(){ try { return JSON.parse(localStorage.getItem(SES) || 'null'); } catch (e){ return null; } }
+function borrarSes(){ try { localStorage.removeItem(SES); } catch (e){} }
+async function cargar(s){
+  $('pag').innerHTML = '<div class="carga"><b>Cargando los datos…</b><div class="tira"><i style="width:60%"></i></div></div>';
+  try { var j = await api('datos', { token: s.t }); entrar(j.usuario || s.u, j.datos); }
+  catch (e){ if (e.codigo === 'SESION'){ borrarSes(); pintarAcceso(e.message); } else $('pag').innerHTML = '<div class="aviso err" role="alert">' + esc(e.message) + ' <button class="enlace" type="button" onclick="location.reload()">Reintentar</button></div>'; }
+}
+
+/* ---------- Acceso ---------- */
+function pintarAcceso(msg){
+  $('tabs').classList.add('oculto');
+  $('cab-txt').innerHTML = '<b>Panel de socios</b><small>Acceso con usuario y contraseña</small>';
+  $('pag').innerHTML = '<section class="bloque acceso"><h2>Entrar</h2><p class="sub-txt">Elige tu nombre y escribe la contraseña de los socios. Solo hay que hacerlo una vez en cada aparato (la sesión dura 90 días).</p>' +
+    (msg ? '<div class="aviso err" role="alert">' + esc(msg) + '</div>' : '') +
+    '<form id="f-acceso" autocomplete="on"><label for="f-usr">Usuario</label><select class="sel campo" id="f-usr" name="username" autocomplete="username">' +
+    USUARIOS.map(function(u){ return '<option>' + u + '</option>'; }).join('') + '</select>' +
+    '<label for="f-pass">Contraseña</label><input class="campo" type="password" id="f-pass" name="password" autocomplete="current-password" required>' +
+    '<button class="btn" type="submit" id="f-btn">Entrar</button></form></section>';
+  $('f-acceso').onsubmit = async function(ev){
+    ev.preventDefault();
+    var u = $('f-usr').value, p = $('f-pass').value; if (!p) return;
+    $('f-btn').disabled = true; $('f-btn').textContent = 'Comprobando…';
+    try { var j = await api('entrar', { usuario: u, clave: p }); var s = { u: j.usuario, t: j.token }; guardarSes(s.u, s.t); cargar(s); }
+    catch (e){ pintarAcceso(e.message); }
+  };
+  $('f-pass').focus();
+}
+function entrar(u, D){
+  S.D = D; S.usuario = u;
+  var f = D.informe.split('-'); S.res.anio = +f[0]; S.res.mes = +f[1] - 1;
+  if (D.gastos){ var uc = (D.gastos.ultimoAsiento < D.informe ? D.gastos.ultimoAsiento : D.informe); S.res.mes = Math.max(0, +uc.slice(5, 7) - 2); }
+  S.ocu.mes = D.informe.slice(0, 7);
+  var lim = limitesDia(); S.res.dia = D.informe < lim[1] ? D.informe : lim[1]; S.res.hasta = S.res.dia; S.res.desde = sumD(S.res.dia, -6) < lim[0] ? lim[0] : sumD(S.res.dia, -6);
+  $('cab-txt').innerHTML = '<b>Panel de socios</b><small>Hola, ' + esc(u) + ' · datos del ' + fFecha(D.informe) + ' · <button class="enlace" id="b-salir" type="button">Salir</button></small>';
+  $('b-salir').onclick = function(){ var s = leerSes(); if (s) api('salir', { token: s.t }).catch(function(){}); borrarSes(); S.D = null; pintarAcceso(); };
+  pintarTabs(); pintar();
+}
+function fFecha(f){ var p = f.split('-'); return +p[2] + ' de ' + MESES[+p[1] - 1] + ' de ' + p[0]; }
+
+/* ---------- Pestañas ---------- */
+var TABS = [['resumen','Resumen'],['evolucion','Evolución'],['ocupacion','Ocupación y cartera'],['cancelaciones','Cancelaciones'],['gastos','Gastos'],['resultados','Cuenta de resultados'],['datos','Datos']];
+function pintarTabs(){
+  $('tabs').classList.remove('oculto');
+  $('tabs-in').innerHTML = TABS.map(function(t){ return '<button class="tab" role="tab" data-tab="' + t[0] + '" aria-selected="' + (S.vista === t[0]) + '">' + t[1] + '</button>'; }).join('');
+}
+document.addEventListener('click', function(ev){
+  var t = ev.target.closest('[data-tab]'); if (t){ S.vista = t.dataset.tab; pintarTabs(); pintar(); window.scrollTo(0, 0); return; }
+  var a = ev.target.closest('[data-act]'); if (a) actuar(a.dataset.act, a.dataset.v);
+});
+document.addEventListener('change', function(ev){ var t = ev.target; if (t.dataset && t.dataset.f) cambiar(t.dataset.f, t.value); });
+
+function pintar(){
+  var v = S.vista, h = '';
+  try {
+    h = v === 'resumen' ? vResumen() : v === 'evolucion' ? vEvolucion() : v === 'ocupacion' ? vOcupacion() : v === 'cancelaciones' ? vCancelaciones() : v === 'gastos' ? vGastos() : v === 'resultados' ? vResultados() : vDatos();
+  } catch (e){ h = '<div class="aviso err">No se ha podido pintar esta pestaña: ' + esc(e.message) + '</div>'; }
+  $('pag').innerHTML = h;
+}
+function repintar(){ var y = window.pageYOffset; pintar(); window.scrollTo(0, y); }
+
+/* ---------- Datos agregados ---------- */
+function mesDe(anio, m){ return (S.D.mensual[String(anio)] || [])[m] || null; }
+/** Suma meses [desde..hasta] de un año: totales y medias ponderadas */
+function sumar(anio, mDesde, mHasta){
+  var o = { ingr: 0, base: 0, aloj: 0, noches: 0, pax: 0, reservas: 0, dias: 0 };
+  for (var m = mDesde; m <= mHasta; m++){
+    var x = mesDe(anio, m); if (!x) continue;
+    o.ingr += x.ingr || 0; o.base += x.base || 0; o.aloj += x.aloj || 0; o.noches += x.noches || 0; o.pax += x.pax || 0;
+    o.reservas += x.medioRes ? (x.ingr || 0) / x.medioRes : 0; o.dias += diasMes(anio, m);
+  }
+  var plazas = S.D.apartamentos.length || 6;
+  o.ocup = o.dias ? o.noches / (plazas * o.dias) * 100 : 0;
+  o.adr = o.noches ? o.aloj / o.noches : 0;
+  o.revpar = o.dias ? o.base / (plazas * o.dias) : 0;
+  o.medioRes = o.reservas ? o.ingr / o.reservas : 0;
+  o.estancia = o.reservas ? o.noches / o.reservas : 0;
+  return o;
+}
+function periodoRes(){
+  var r = S.res;
+  if (esDias()){ var t = tramo(); return { a: sumarDias(t.d0, t.d1), b: sumarDias(t.c0, t.c1), et: t.et, etB: t.etB, dias: true }; }
+  return r.modo === 'mes' ? { a: sumar(r.anio, r.mes, r.mes), b: sumar(r.anio - 1, r.mes, r.mes), et: MESES[r.mes] + ' de ' + r.anio, etB: MESES[r.mes] + ' de ' + (r.anio - 1) }
+    : { a: sumar(r.anio, 0, 11), b: sumar(r.anio - 1, 0, 11), et: 'año ' + r.anio, etB: 'año ' + (r.anio - 1) };
+}
+/** ¿El periodo incluye días posteriores al informe? (reservas en cartera) */
+function incluyeFuturo(){
+  var r = S.res, inf = hoyInforme();
+  if (esDias()) return tramo().d1 > inf;
+  var fin = r.modo === 'mes' ? r.anio + '-' + String(r.mes + 1).padStart(2, '0') + '-' + diasMes(r.anio, r.mes) : r.anio + '-12-31';
+  return fin > inf;
+}
+
+/* ---------- Periodos por días (día, semana, rango) ---------- */
+function esDias(){ var m = S.res.modo; return m === 'dia' || m === 'semana' || m === 'rango'; }
+function sumD(f, n){ var d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function difD(a, b){ return Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 864e5); }
+function lunes(f){ var w = new Date(f + 'T12:00:00Z').getUTCDay(); return sumD(f, -((w + 6) % 7)); }
+function limitesDia(){ var ds = Object.keys(S.D.diario).sort(); return [ds[0], ds[ds.length - 1]]; }
+function fCorta(f){ var p = f.split('-'); return +p[2] + ' ' + MES3[+p[1] - 1] + (p[0] !== '2026' ? ' ' + p[0] : ''); }
+function fLarga(f){ return DIAS[new Date(f + 'T12:00:00Z').getUTCDay()] + ' ' + fFecha(f); }
+/** Tramo [d0, d1] del selector y el de comparación */
+function tramo(){
+  var r = S.res, d0, d1, c0, c1, et, etB;
+  if (r.modo === 'dia'){ d0 = d1 = r.dia; c0 = c1 = sumD(r.dia, -7); et = fLarga(r.dia); etB = 'el ' + DIAS[new Date(c0 + 'T12:00:00Z').getUTCDay()] + ' anterior (' + fCorta(c0) + ')'; }
+  else if (r.modo === 'semana'){ d0 = lunes(r.dia); d1 = sumD(d0, 6); c0 = sumD(d0, -7); c1 = sumD(d1, -7); et = 'semana del ' + fCorta(d0) + ' al ' + fCorta(d1); etB = 'la semana anterior'; }
+  else { d0 = r.desde <= r.hasta ? r.desde : r.hasta; d1 = r.desde <= r.hasta ? r.hasta : r.desde; var n = difD(d0, d1) + 1; c1 = sumD(d0, -1); c0 = sumD(c1, -(n - 1)); et = 'del ' + fCorta(d0) + ' al ' + fCorta(d1) + ' (' + n + ' día' + (n > 1 ? 's' : '') + ')'; etB = 'los ' + n + ' días anteriores'; }
+  return { d0: d0, d1: d1, c0: c0, c1: c1, et: et, etB: etB };
+}
+/** Suma los datos diarios de Avirato entre dos fechas */
+function sumarDias(d0, d1){
+  var o = { ingr: 0, base: 0, aloj: 0, noches: 0, pax: 0, cob: 0, dias: 0, conDatos: 0, reservas: 0 }, plazas = S.D.apartamentos.length || 6;
+  for (var f = d0; f <= d1; f = sumD(f, 1)){ o.dias++; var z = S.D.diario[f]; if (!z) continue; o.conDatos++; o.ingr += z.ing; o.noches += z.oc; o.pax += z.pax; o.cob += z.cob; }
+  o.base = o.ingr / 1.1; o.aloj = o.ingr;
+  o.ocup = o.dias ? o.noches / (plazas * o.dias) * 100 : 0; o.adr = o.noches ? o.ingr / o.noches : 0; o.revpar = o.dias ? o.base / (plazas * o.dias) : 0;
+  return o;
+}
+/** Gasto de un centro (o una cuenta) repartido por días: gasto del mes ÷ días del mes × días del tramo. Solo 2026. */
+function gDias(c, d0, d1){ var t = 0; for (var f = d0; f <= d1; f = sumD(f, 1)){ if (f.slice(0, 4) !== String(S.D.gastos.anio || 2026)) continue; var m = +f.slice(5, 7) - 1; t += gMes(c, m) / diasMes(+f.slice(0, 4), m); } return t; }
+
+/* ---------- Resumen ---------- */
+function selPeriodo(){
+  var r = S.res, lim = limitesDia();
+  var modos = [['dia','Día'],['semana','Semana'],['mes','Mes'],['anio','Año'],['rango','Rango']];
+  var h = '<div class="periodo"><div class="fila centro"><div class="seg scroll" role="group" aria-label="Periodo">' + modos.map(function(m){ return '<button data-act="res-modo" data-v="' + m[0] + '" aria-pressed="' + (r.modo === m[0]) + '">' + m[1] + '</button>'; }).join('') + '</div></div>';
+  var fl = function(dir, ok, et){ return '<button class="flecha" data-act="res-mov" data-v="' + dir + '" aria-label="' + et + '"' + (ok ? '' : ' disabled') + '><svg viewBox="0 0 24 24"><path d="' + (dir < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7') + '"/></svg></button>'; };
+  if (r.modo === 'mes' || r.modo === 'anio'){
+    var puedeAnt = r.modo === 'mes' && !(r.anio === 2026 && r.mes === 0), puedeSig = r.modo === 'mes' && !(r.anio === 2026 && r.mes === 11);
+    h += '<div class="fila nav">' + fl(-1, puedeAnt, 'Anterior') + '<select class="sel" data-f="res-mes" aria-label="Mes">' + (r.modo === 'mes' ? MESES.map(function(m, i){ return '<option value="' + i + '"' + (i === r.mes ? ' selected' : '') + '>' + m[0].toUpperCase() + m.slice(1) + ' 2026</option>'; }).join('') : '<option>Año 2026</option>') + '</select>' + fl(1, puedeSig, 'Siguiente') + '</div>';
+  } else if (r.modo === 'rango'){
+    h += '<div class="fila nav rango"><label>Desde <input class="sel" type="date" data-f="res-desde" value="' + r.desde + '" min="' + lim[0] + '" max="' + lim[1] + '"></label><label>Hasta <input class="sel" type="date" data-f="res-hasta" value="' + r.hasta + '" min="' + lim[0] + '" max="' + lim[1] + '"></label></div>';
+  } else {
+    var t = tramo(), paso = r.modo === 'dia' ? 1 : 7;
+    h += '<div class="fila nav">' + fl(-1, sumD(t.d0, -1) >= lim[0], 'Anterior') + '<input class="sel" type="date" data-f="res-dia" aria-label="' + (r.modo === 'dia' ? 'Día' : 'Cualquier día de la semana') + '" value="' + r.dia + '" min="' + lim[0] + '" max="' + lim[1] + '">' + fl(1, sumD(t.d1, 1) <= lim[1], 'Siguiente') + '</div>';
+    if (r.modo === 'semana') h += '<p class="sub-txt centro-txt">Semana de lunes a domingo: del ' + fCorta(t.d0) + ' al ' + fCorta(t.d1) + '</p>';
+  }
+  if (esDias()) h += '<p class="sub-txt centro-txt">Hay datos día a día del ' + fCorta(lim[0]) + ' al ' + fCorta(lim[1]) + ' (los días futuros son reservas ya confirmadas).</p>';
+  return h + '</div>';
+}
+function vResumen(){
+  var r = S.res, p = periodoRes(), a = p.a, b = p.b;
+  var h = selPeriodo();
+  if (p.dias) return h + vResumenDias(p);
+  var cifra = eur(a.ingr);
+  h += '<section class="ticket" style="--n:' + cifra.length + '"><p class="et">Ingresos por reservas</p><p class="sub">' + esc(p.et[0].toUpperCase() + p.et.slice(1)) + ' · IVA incluido</p>' +
+    '<p class="cifra">' + cifra + '</p><div class="var">' + delta(a.ingr, b.ingr) + '<span>frente a ' + esc(p.etB) + ' (' + eur(b.ingr) + ')</span></div>' +
+    '<div class="datos">' +
+      dato('Noches vendidas', fmtN(a.noches), a.noches, b.noches) +
+      dato('Ocupación', pct(a.ocup), a.ocup, b.ocup, { pp: true }) +
+      dato('Precio medio noche', eur(a.adr), a.adr, b.adr) +
+      dato('RevPAR', eur(a.revpar), a.revpar, b.revpar) +
+      dato('Ingreso medio por reserva', eur(a.medioRes), a.medioRes, b.medioRes) +
+      dato('Huéspedes', fmtN(a.pax), a.pax, b.pax) +
+    '</div>' + (incluyeFuturo() ? '<p class="nota">Incluye las reservas ya confirmadas después del ' + fFecha(hoyInforme()) + ' (fecha del último informe).</p>' : '') + '</section>';
+  h += '<div class="rejilla dos"><section class="bloque"><h2>Lectura rápida</h2><ul class="lectura">' + lectura(a, b, p).map(function(t){ return '<li>' + t + '</li>'; }).join('') + '</ul></section>';
+  h += '<section class="bloque"><h2>Otros datos del periodo</h2><div class="estadisticas" style="grid-template-columns:1fr 1fr">' +
+    est('Base sin IVA', eur(a.base), 'IVA 10 %: ' + eur(a.ingr - a.base)) +
+    est('Ingresos de alojamiento', eur(a.aloj), 'resto (extras): ' + eur(a.ingr - a.aloj)) +
+    est('Reservas (aprox.)', fmtN(a.reservas), 'estancia media ' + fmtN(a.estancia, 1) + ' noches') +
+    est('Huéspedes por reserva', a.reservas ? fmtN(a.pax / a.reservas, 1) : '—', 'media de personas por reserva') +
+    '</div><p class="sub-txt" style="margin-top:10px">RevPAR = base sin IVA ÷ (6 apartamentos × días del periodo). Ocupación = noches vendidas ÷ noches disponibles.</p></section></div>';
+  return h;
+}
+function vResumenDias(p){
+  var a = p.a, b = p.b, cifra = eur(a.ingr), hayB = b.conDatos === b.dias;
+  var h = '<section class="ticket" style="--n:' + cifra.length + '"><p class="et">Ingresos por estancias</p><p class="sub">' + esc(p.et[0].toUpperCase() + p.et.slice(1)) + ' · IVA incluido</p>' +
+    '<p class="cifra">' + cifra + '</p><div class="var">' + (hayB ? delta(a.ingr, b.ingr) + '<span>' + ('frente a ' + esc(p.etB)).replace('frente a el ', 'frente al ') + ' (' + eur(b.ingr) + ')</span>' : '<span>' + ('Sin datos de ' + esc(p.etB)).replace('de el ', 'del ') + ' para comparar</span>') + '</div>' +
+    '<div class="datos">' +
+      dato('Noches vendidas', fmtN(a.noches) + ' de ' + fmtN(a.dias * (S.D.apartamentos.length || 6)), a.noches, hayB ? b.noches : null) +
+      dato('Ocupación', pct(a.ocup), a.ocup, hayB ? b.ocup : null, { pp: true }) +
+      dato('Precio medio noche', eur(a.adr), a.adr, hayB ? b.adr : null) +
+      dato('RevPAR', eur(a.revpar), a.revpar, hayB ? b.revpar : null) +
+      dato('Huéspedes-noche', fmtN(a.pax), a.pax, hayB ? b.pax : null) +
+      dato('Cobrado', eur(a.cob), a.cob, hayB ? b.cob : null) +
+    '</div>' + (incluyeFuturo() ? '<p class="nota">Incluye reservas ya confirmadas después del ' + fFecha(hoyInforme()) + ' (fecha del último informe).</p>' : '') + '</section>';
+  // día a día del tramo
+  var t = tramo(), filas = '';
+  if (t.d0 !== t.d1 && difD(t.d0, t.d1) <= 92){
+    for (var f = t.d0; f <= t.d1; f = sumD(f, 1)){ var z = S.D.diario[f] || { oc: 0, pax: 0, ing: 0, cob: 0 };
+      filas += '<tr' + (f > hoyInforme() ? ' class="fut"' : '') + '><td>' + DIAS[new Date(f + 'T12:00:00Z').getUTCDay()].slice(0, 3) + ' ' + fCorta(f) + '</td><td>' + z.oc + ' de ' + (S.D.apartamentos.length || 6) + '</td><td>' + fmtN(z.pax) + '</td><td>' + eur2(z.ing) + '</td><td>' + eur2(z.cob) + '</td></tr>'; }
+    h += '<section class="bloque"><h2>Día a día</h2><div class="tabla-env"><table class="tabla"><thead><tr><th>Día</th><th>Ocupados</th><th>Huéspedes</th><th>Ingresos</th><th>Cobrado</th></tr></thead><tbody>' + filas +
+      '<tr class="tot"><td>Total</td><td>' + fmtN(a.noches) + ' noches</td><td>' + fmtN(a.pax) + '</td><td>' + eur2(a.ingr) + '</td><td>' + eur2(a.cob) + '</td></tr></tbody></table></div></section>';
+  }
+  h += '<section class="bloque"><h2>Otros datos del periodo</h2><div class="estadisticas" style="grid-template-columns:1fr 1fr">' +
+    est('Base sin IVA', eur(a.base), 'IVA 10 %: ' + eur(a.ingr - a.base)) +
+    est('Huéspedes por apartamento', a.noches ? fmtN(a.pax / a.noches, 1) : '—', 'media por noche ocupada') +
+    '</div><p class="sub-txt" style="margin-top:10px">En días, semanas y rangos los ingresos son los que Avirato reparte en cada noche de estancia (informe «Ingreso reservas día»); en meses y años se usa el resumen mensual de Avirato, por eso la suma de los días de un mes puede no coincidir exactamente con el mes. Las noches vendidas sí coinciden.</p></section>';
+  return h;
+}
+function dato(et, val, a, b, opts){ return '<div class="dato"><small>' + et + '</small><b>' + val + '</b>' + dTxt(a, b, opts) + '</div>'; }
+function est(et, val, pie){ return '<div><small>' + et + '</small><b>' + val + '</b>' + (pie ? '<em>' + pie + '</em>' : '') + '</div>'; }
+function lectura(a, b, p){
+  var t = [], v = varPct(a.ingr, b.ingr);
+  if (v != null) t.push('Los ingresos ' + (v >= 0 ? 'suben' : 'bajan') + ' un <b>' + fmtN(Math.abs(v), 1) + ' %</b> respecto a ' + esc(p.etB) + ': ' + (v >= 0 ? '+' : '\u2212') + eur(Math.abs(a.ingr - b.ingr)) + '.');
+  var dn = a.noches - b.noches, dadr = varPct(a.adr, b.adr);
+  if (b.noches) t.push('Se han vendido <b>' + fmtN(a.noches) + ' noches</b> (' + (dn >= 0 ? '+' : '\u2212') + fmtN(Math.abs(dn)) + ') y el precio medio por noche ' + (dadr >= 0 ? 'sube' : 'baja') + ' un <b>' + fmtN(Math.abs(dadr), 1) + ' %</b> (' + eur(a.adr) + ').');
+  if (b.noches){
+    var porVol = (a.noches - b.noches) * b.adr, porPrecio = (a.adr - b.adr) * a.noches;
+    t.push('De la diferencia en alojamiento, ' + (Math.abs(porPrecio) > Math.abs(porVol) ? '<b>pesa más el precio</b>' : '<b>pesa más el número de noches</b>') + ': ' + (porVol >= 0 ? '+' : '\u2212') + eur(Math.abs(porVol)) + ' por noches y ' + (porPrecio >= 0 ? '+' : '\u2212') + eur(Math.abs(porPrecio)) + ' por precio.');
+  }
+  t.push('Ocupación del <b>' + pct(a.ocup) + '</b>' + (b.ocup ? ' (' + pct(b.ocup) + ' un año antes)' : '') + '; cada apartamento ha generado de media <b>' + eur(a.base / (S.D.apartamentos.length || 6)) + '</b> sin IVA.');
+  return t;
+}
+
+/* ---------- Evolución ---------- */
+var METRICAS = { ingr: ['Ingresos', function(x){ return x.ingr; }, eur], noches: ['Noches', function(x){ return x.noches; }, fmtN], ocup: ['Ocupación', function(x){ return x.ocup; }, function(v){ return pct(v); }], adr: ['Precio medio noche', function(x){ return x.adr; }, eur], revpar: ['RevPAR', function(x){ return x.revpar; }, eur] };
+function vEvolucion(){
+  var m = S.evo.metrica, M = METRICAS[m], inf = hoyInforme(), mInf = +inf.slice(5, 7) - 1;
+  var filas = [];
+  for (var i = 0; i < 12; i++){ filas.push({ i: i, a: sumar(2026, i, i), b: sumar(2025, i, i) }); }
+  var max = 0; filas.forEach(function(f){ max = Math.max(max, M[1](f.a) || 0, M[1](f.b) || 0); }); max = max || 1;
+  var h = '<section class="bloque"><div class="bloque-cab"><h2>Mes a mes: 2026 frente a 2025</h2></div>' +
+    '<div class="seg scroll" role="group" aria-label="Métrica" style="margin-bottom:16px">' + Object.keys(METRICAS).map(function(k){ return '<button data-act="evo-met" data-v="' + k + '" aria-pressed="' + (k === m) + '">' + METRICAS[k][0] + '</button>'; }).join('') + '</div>';
+  var top = nice(max);
+  h += '<div class="grafico"><div class="y">' + [4, 3, 2, 1, 0].map(function(k){ return '<span>' + M[2](top * k / 4).replace(/\u00a0€/, '') + '</span>'; }).join('') + '</div><div class="plot"><div class="barras" style="gap:6px">' +
+    filas.map(function(f){ var va = M[1](f.a) || 0, vb = M[1](f.b) || 0;
+      return '<div class="grupo" title="' + MESES[f.i] + ': 2026 ' + M[2](va) + ' · 2025 ' + M[2](vb) + '"><i class="a25" style="height:' + (vb / top * 100) + '%"></i><i class="a26' + (f.i >= mInf ? ' fut' : '') + '" style="height:' + (va / top * 100) + '%"></i></div>'; }).join('') +
+    '</div><div class="eje-x" style="gap:6px">' + filas.map(function(f){ return '<span style="text-align:center">' + MES3[f.i] + '</span>'; }).join('') + '</div></div></div>' +
+    '<div class="leyenda"><span><i style="background:#B5C7DD"></i>2025</span><span><i style="background:var(--amarillo)"></i>2026</span><span><i style="background:repeating-linear-gradient(135deg,var(--amarillo) 0 4px,#E3F2FC 4px 8px)"></i>mes en curso o futuro (incluye reservas confirmadas)</span></div>';
+  h += '<div class="tabla-env" style="margin-top:18px"><table class="tabla"><thead><tr><th>Mes</th><th>2026</th><th>2025</th><th>Diferencia</th><th>Acumulado 2026</th><th>Acumulado 2025</th></tr></thead><tbody>';
+  var acA = { ingr: 0, base: 0, aloj: 0, noches: 0, pax: 0, reservas: 0, dias: 0 }, acB = JSON.parse(JSON.stringify(acA));
+  filas.forEach(function(f){
+    var va = M[1](f.a), vb = M[1](f.b), ac = sumar(2026, 0, f.i), bc = sumar(2025, 0, f.i), d = m === 'ocup' ? va - vb : varPct(va, vb);
+    h += '<tr' + (f.i > mInf ? ' class="fut"' : '') + '><td>' + MESES[f.i][0].toUpperCase() + MESES[f.i].slice(1) + '</td><td>' + M[2](va) + '</td><td>' + M[2](vb) + '</td><td class="' + (d >= 0 ? 'sube' : 'baja') + '">' + (d >= 0 ? '+' : '\u2212') + fmtN(Math.abs(d), 1) + (m === 'ocup' ? ' p.p.' : ' %') + '</td><td>' + M[2](M[1](ac)) + '</td><td>' + M[2](M[1](bc)) + '</td></tr>';
+  });
+  var tA = sumar(2026, 0, 11), tB = sumar(2025, 0, 11), dT = m === 'ocup' ? M[1](tA) - M[1](tB) : varPct(M[1](tA), M[1](tB));
+  h += '<tr class="tot"><td>Año</td><td>' + M[2](M[1](tA)) + '</td><td>' + M[2](M[1](tB)) + '</td><td class="' + (dT >= 0 ? 'sube' : 'baja') + '">' + (dT >= 0 ? '+' : '\u2212') + fmtN(Math.abs(dT), 1) + (m === 'ocup' ? ' p.p.' : ' %') + '</td><td></td><td></td></tr></tbody></table></div>';
+  h += '<p class="sub-txt" style="margin-top:12px">Los meses en gris son posteriores al último informe (' + fFecha(inf) + '): llevan solo las reservas ya confirmadas y pueden subir.</p></section>';
+  return h;
+}
+function nice(x){ var e = Math.pow(10, Math.floor(Math.log10(x))), f = x / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; }
+
+/* ---------- Ocupación y cartera ---------- */
+function mesesDiario(){ var o = {}; Object.keys(S.D.diario).forEach(function(f){ o[f.slice(0, 7)] = 1; }); return Object.keys(o).sort(); }
+function vOcupacion(){
+  var ms = mesesDiario(), m = S.ocu.mes, inf = hoyInforme(), plazas = S.D.apartamentos.length || 6;
+  if (ms.indexOf(m) < 0) m = S.ocu.mes = ms[ms.length - 1];
+  var idx = ms.indexOf(m), y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1, nd = diasMes(y, mo), dias = [];
+  for (var d = 1; d <= nd; d++){ var f = m + '-' + String(d).padStart(2, '0'); dias.push({ f: f, d: d, x: S.D.diario[f] || { oc: 0, pax: 0, ing: 0, cob: 0 } }); }
+  var tOc = 0, tIng = 0, tCob = 0, tPax = 0, pas = 0, fut = 0;
+  dias.forEach(function(z){ tOc += z.x.oc; tIng += z.x.ing; tCob += z.x.cob; tPax += z.x.pax; if (z.f <= inf) pas++; else fut++; });
+  var h = '<div class="periodo"><div class="fila nav"><button class="flecha" data-act="ocu-mov" data-v="-1" aria-label="Mes anterior"' + (idx > 0 ? '' : ' disabled') + '><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>' +
+    '<select class="sel" data-f="ocu-mes" aria-label="Mes">' + ms.map(function(x){ return '<option value="' + x + '"' + (x === m ? ' selected' : '') + '>' + MESES[+x.slice(5, 7) - 1][0].toUpperCase() + MESES[+x.slice(5, 7) - 1].slice(1) + ' ' + x.slice(0, 4) + '</option>'; }).join('') + '</select>' +
+    '<button class="flecha" data-act="ocu-mov" data-v="1" aria-label="Mes siguiente"' + (idx < ms.length - 1 ? '' : ' disabled') + '><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>';
+  var sel = dias.filter(function(z){ return z.f === S.ocu.dia; })[0];
+  h += '<section class="bloque"><h2>Ocupación día a día</h2><p class="sub-txt">Apartamentos ocupados cada noche (de ' + plazas + '). Rayado: días posteriores al último informe, con las reservas ya confirmadas.</p>';
+  h += '<div class="lectura-dia">' + (sel ? '<b>' + DIAS[new Date(sel.f + 'T12:00').getDay()] + ' ' + sel.d + ' de ' + MESES[mo] + '</b> · ' + sel.x.oc + ' de ' + plazas + ' ocupados · ' + sel.x.pax + ' huéspedes · ingresos del día ' + eur2(sel.x.ing) + (sel.x.cob ? ' · cobrado ' + eur2(sel.x.cob) : '') : 'Toca un día para ver el detalle.') + '</div>';
+  h += '<div class="grafico"><div class="y"><span>6</span><span>4,5</span><span>3</span><span>1,5</span><span>0</span></div><div class="plot"><div class="barras">' +
+    dias.map(function(z){ return '<button class="dia' + (z.f > inf ? ' fut' : '') + '" data-act="ocu-dia" data-v="' + z.f + '" aria-pressed="' + (S.ocu.dia === z.f) + '" aria-label="' + z.d + ': ' + z.x.oc + ' ocupados"><i style="height:' + (z.x.oc / plazas * 100) + '%"></i></button>'; }).join('') +
+    '</div><div class="eje-x">' + dias.map(function(z){ var dw = new Date(z.f + 'T12:00').getDay(); return '<span>' + (z.d === 1 || dw === 1 ? z.d : '') + '</span>'; }).join('') + '</div></div></div>';
+  h += '<div class="estadisticas">' + est('Ocupación del mes', pct(tOc / (plazas * nd) * 100), fmtN(tOc) + ' de ' + fmtN(plazas * nd) + ' noches') + est('Ingresos del mes', eur(tIng), 'suma de los ingresos diarios') + est('Cobrado', eur(tCob), pas ? 'cobros registrados' : 'sin cobros todavía') + est('Huéspedes-noche', fmtN(tPax), tOc ? fmtN(tPax / tOc, 1) + ' por apartamento' : '') + '</div>';
+  if (fut && pas) h += '<p class="sub-txt">' + pas + ' días ya pasados y ' + fut + ' por venir: la parte futura todavía puede llenarse o cancelarse.</p>';
+  h += '</section>';
+  // Cartera
+  var futuros = ms.filter(function(x){ return x + '-31' > inf; });
+  h += '<section class="bloque" style="margin-top:34px"><h2>Cartera: reservas ya confirmadas</h2><p class="sub-txt">Lo que hay vendido hoy para los próximos meses, según el informe del ' + fFecha(inf) + '.</p><div class="tabla-env"><table class="tabla"><thead><tr><th>Mes</th><th>Noches vendidas</th><th>Ocupación</th><th>Ingresos confirmados</th><th>Mismo mes 2025 (final)</th></tr></thead><tbody>';
+  futuros.forEach(function(x){
+    var yy = +x.slice(0, 4), mm = +x.slice(5, 7) - 1, n = diasMes(yy, mm), oc = 0, ing = 0;
+    for (var d = 1; d <= n; d++){ var f = x + '-' + String(d).padStart(2, '0'); if (f <= inf) continue; var z = S.D.diario[f]; if (z){ oc += z.oc; ing += z.ing; } }
+    var desde = x === inf.slice(0, 7) ? +inf.slice(8, 10) + 1 : 1, nDisp = (n - desde + 1) * plazas;
+    var ref = mesDe(2025, mm);
+    h += '<tr><td>' + MESES[mm][0].toUpperCase() + MESES[mm].slice(1) + ' ' + yy + (desde > 1 ? ' <small class="sub-txt">(desde el ' + desde + ')</small>' : '') + '</td><td>' + fmtN(oc) + '</td><td>' + pct(nDisp ? oc / nDisp * 100 : 0) + '</td><td>' + eur(ing) + '</td><td>' + (ref ? eur(ref.ingr) + ' · ' + pct(ref.ocup) : '—') + '</td></tr>';
+  });
+  h += '</tbody></table></div></section>';
+  return h;
+}
+
+/* ---------- Cancelaciones ---------- */
+function vCancelaciones(){
+  var c = (S.D.cancelaciones || {})['2026'] || [], tI = 0, tN = 0;
+  var h = '<section class="bloque"><h2>Cancelaciones 2026</h2><p class="sub-txt">Importe y noches de las reservas canceladas cada mes, según Avirato. Avirato cuenta también los cambios de reserva (se cancela una y se crea otra), así que estas cifras son más altas que las cancelaciones reales: sirven para ver la tendencia.</p>';
+  h += '<div class="tabla-env"><table class="tabla"><thead><tr><th>Mes</th><th>Importe cancelado</th><th>Noches</th><th>Huéspedes</th><th>Cancelado ÷ vendido</th></tr></thead><tbody>';
+  c.forEach(function(x, i){ var v = mesDe(2026, i); tI += x.ingr || 0; tN += x.noches || 0;
+    h += '<tr><td>' + MESES[i][0].toUpperCase() + MESES[i].slice(1) + '</td><td>' + eur(x.ingr || 0) + '</td><td>' + fmtN(x.noches || 0) + '</td><td>' + fmtN(x.pax || 0) + '</td><td>' + (v && v.ingr ? pct((x.ingr || 0) / v.ingr * 100, 0) : '—') + '</td></tr>'; });
+  var tv = sumar(2026, 0, 11).ingr;
+  h += '<tr class="tot"><td>Año</td><td>' + eur(tI) + '</td><td>' + fmtN(tN) + '</td><td></td><td>' + (tv ? pct(tI / tv * 100, 0) : '') + '</td></tr></tbody></table></div></section>';
+  return h;
+}
+
+/* ---------- Gastos y resultados ---------- */
+var PAPEL = { directo: 'Gasto directo de los apartamentos', estructura: 'Estructura de la sociedad', otros: 'Otro centro de Monte Segade' };
+function gCentro(id){ return S.D.gastos.centros.filter(function(c){ return c.id === id; })[0]; }
+function gMes(c, m){ return c ? (c.meses[String(m + 1)] || 0) : 0; }
+function gRango(c, m0, m1){ var t = 0; for (var m = m0; m <= m1; m++) t += gMes(c, m); return t; }
+function mesCerrado(){ var u = S.D.gastos.ultimoAsiento, inf = hoyInforme(), f = u < inf ? u : inf; return +f.slice(5, 7) - 2; }   // último mes completo (índice 0-11)
+function vGastos(){
+  var G = S.D.gastos; if (!G) return '<section class="bloque"><h2>Gastos</h2><div class="pendiente"><b>Pendiente de cargar.</b></div></section>';
+  var r = S.res, m0 = r.modo === 'mes' ? r.mes : 0, m1 = r.modo === 'mes' ? r.mes : 11, dd = esDias(), t = dd ? tramo() : null;
+  var cm = gCentro('cm'), tot = dd ? gDias(cm, t.d0, t.d1) : gRango(cm, m0, m1), grupos = {};
+  cm.cuentas.forEach(function(c){ var v = 0; if (dd) v = gDias(c, t.d0, t.d1); else for (var m = m0; m <= m1; m++) v += c.meses[String(m + 1)] || 0; if (Math.abs(v) > 0.005){ grupos[c.grupo] = grupos[c.grupo] || { t: 0, c: [] }; grupos[c.grupo].t += v; grupos[c.grupo].c.push({ n: c.nombre.replace(/\s*Conde De Miranda/i, '').trim(), v: v }); } });
+  var gs = Object.keys(grupos).sort(function(a, b){ return grupos[b].t - grupos[a].t; });
+  var ventas = dd ? sumarDias(t.d0, t.d1).base : sumar(2026, m0, m1).base;
+  var h = selPeriodo();
+  h += '<section class="ticket" style="--n:' + eur(tot).length + '"><p class="et">Gastos de los apartamentos</p><p class="sub">' + (dd ? esc(t.et[0].toUpperCase() + t.et.slice(1)) + ' · reparto por días del gasto de cada mes' : r.modo === 'anio' ? 'Año 2026 hasta el ' + fFecha(G.ultimoAsiento) : MESES[r.mes][0].toUpperCase() + MESES[r.mes].slice(1) + ' 2026' + (r.mes > mesCerrado() ? ' (mes sin cerrar en contabilidad)' : '')) + ' · sin IVA · Conde de Miranda</p><p class="cifra">' + eur(tot) + '</p>' +
+    '<div class="var"><span>' + (ventas ? pct(tot / ventas * 100, 0) + ' de las ventas sin IVA (' + eur(ventas) + ')' : '') + '</span></div><div class="datos">' +
+    gs.slice(0, 4).map(function(k){ return '<div class="dato"><small>' + esc(k) + '</small><b>' + eur(grupos[k].t) + '</b><div class="d igual">' + pct(tot ? grupos[k].t / tot * 100 : 0, 0) + ' del gasto</div></div>'; }).join('') + '</div></section>';
+  if (dd) h += '<p class="nota" style="margin:-10px 0 22px">La contabilidad se lleva por meses: para un día, una semana o un rango se toma el gasto de cada mes dividido entre sus días y multiplicado por los días del periodo.' + (t.d1.slice(0, 4) !== String(G.anio || 2026) ? ' Los días de ' + t.d1.slice(0, 4) + ' todavía no tienen contabilidad.' : '') + (+t.d1.slice(5, 7) - 1 > mesCerrado() && t.d1.slice(0, 4) === '2026' ? ' Los meses sin cerrar llevan solo lo contabilizado hasta ahora.' : '') + '</p>';
+  h += '<section class="bloque"><h2>Por tipo de gasto</h2><ul class="filas cats">' + gs.map(function(k){ var x = grupos[k];
+      return '<li><span class="nom">' + esc(k) + '</span><span class="eur">' + eur(x.t) + '</span><div class="det"><span>' + x.c.sort(function(a, b){ return b.v - a.v; }).map(function(c){ return esc(c.n) + ' ' + eur(c.v); }).join(' · ') + '</span><span>' + pct(tot ? x.t / tot * 100 : 0, 0) + '</span></div><div class="barra"><i style="width:' + Math.max(0, tot ? x.t / tot * 100 : 0) + '%;background:var(--amarillo)"></i></div></li>'; }).join('') + '</ul></section>';
+  return h;
+}
+function vResultados(){
+  var G = S.D.gastos; if (!G) return '<section class="bloque"><h2>Cuenta de resultados</h2><div class="pendiente"><b>Pendiente de los gastos.</b></div></section>';
+  if (esDias()) return vResultadosDias(G);
+  var cm = gCentro('cm'), mc = mesCerrado(), fila = function(m){ var v = (mesDe(2026, m) || {}).base || 0, d = gMes(cm, m); return { v: v, d: d, r: v - d }; };
+  var r = S.res, m0 = r.modo === 'mes' ? r.mes : 0, m1 = r.modo === 'mes' ? r.mes : mc, nm = m1 - m0 + 1;
+  var T = { v: 0, d: 0, r: 0 }; for (var m = m0; m <= m1; m++){ var f = fila(m); T.v += f.v; T.d += f.d; T.r += f.r; }
+  var etq = r.modo === 'mes' ? MESES[r.mes][0].toUpperCase() + MESES[r.mes].slice(1) + ' 2026' + (r.mes > mc ? ' (sin cerrar)' : '') : 'Enero a ' + MESES[mc] + ' 2026 (meses cerrados)';
+  var h = selPeriodo() + '<section class="ticket" style="--n:' + eur(T.r).length + '"><p class="et">Resultado de los apartamentos</p><p class="sub">' + etq + ' · sin IVA</p><p class="cifra">' + eur(T.r) + '</p>' +
+    '<div class="var"><span>' + pct(T.v ? T.r / T.v * 100 : 0) + ' de margen sobre ' + eur(T.v) + ' de ventas</span></div><div class="datos">' +
+    '<div class="dato"><small>Ventas sin IVA</small><b>' + eur(T.v) + '</b></div><div class="dato"><small>Gastos de los apartamentos</small><b>' + eur(T.d) + '</b><div class="d igual">' + pct(T.v ? T.d / T.v * 100 : 0, 0) + ' de las ventas</div></div>' +
+    (nm > 1 ? '<div class="dato"><small>Resultado medio al mes</small><b>' + eur(T.r / nm) + '</b></div>' : '<div class="dato"><small>Gasto por noche vendida</small><b>' + eur(sumar(2026, m0, m1).noches ? T.d / sumar(2026, m0, m1).noches : 0) + '</b></div>') + '<div class="dato"><small>Resultado por apartamento</small><b>' + eur(T.r / (S.D.apartamentos.length || 6)) + '</b><div class="d igual">en el periodo</div></div></div></section>';
+  h += '<section class="bloque"><h2>Mes a mes</h2><div class="tabla-env"><table class="tabla"><thead><tr><th>Mes</th><th>Ventas sin IVA</th><th>Gastos apartamentos</th><th>Resultado</th><th>Margen</th></tr></thead><tbody>';
+  var A = { v: 0, d: 0, r: 0 };
+  for (var i = 0; i < 12; i++){ var f = fila(i); A.v += f.v; A.d += f.d; A.r += f.r; var cur = i > mc;
+    h += '<tr' + (cur ? ' class="fut"' : '') + (r.modo === 'mes' && i === r.mes ? ' style="background:var(--amarillo-claro)"' : '') + '><td>' + MESES[i][0].toUpperCase() + MESES[i].slice(1) + (cur ? ' <small>(en curso)</small>' : '') + '</td><td>' + eur(f.v) + '</td><td>' + eur(f.d) + '</td><td class="' + (f.r >= 0 ? 'sube' : 'baja') + '">' + eur(f.r) + '</td><td>' + (f.v ? pct(f.r / f.v * 100, 0) : '—') + '</td></tr>'; }
+  h += '<tr class="tot"><td>Año</td><td>' + eur(A.v) + '</td><td>' + eur(A.d) + '</td><td>' + eur(A.r) + '</td><td>' + (A.v ? pct(A.r / A.v * 100, 0) : '') + '</td></tr></tbody></table></div>';
+  h += '<p class="sub-txt" style="margin-top:12px">Ventas: base sin IVA de Avirato (diciembre lleva reservas confirmadas hasta fin de mes). Gastos: solo los de la carpeta «Apartamentos Conde de Miranda» de la contabilidad de Monte Segade, hasta el ' + fFecha(G.ultimoAsiento) + ', sin IVA. Los meses en gris todavía no están cerrados.</p></section>';
+  return h;
+}
+
+function vResultadosDias(G){
+  var t = tramo(), cm = gCentro('cm'), a = sumarDias(t.d0, t.d1), V = a.base, Dg = gDias(cm, t.d0, t.d1), R = V - Dg, n = difD(t.d0, t.d1) + 1;
+  var h = selPeriodo() + '<section class="ticket" style="--n:' + eur(R).length + '"><p class="et">Resultado de los apartamentos</p><p class="sub">' + esc(t.et[0].toUpperCase() + t.et.slice(1)) + ' · sin IVA</p><p class="cifra">' + eur(R) + '</p>' +
+    '<div class="var"><span>' + pct(V ? R / V * 100 : 0) + ' de margen sobre ' + eur(V) + ' de ventas</span></div><div class="datos">' +
+    '<div class="dato"><small>Ventas sin IVA</small><b>' + eur(V) + '</b></div><div class="dato"><small>Gastos (reparto por días)</small><b>' + eur(Dg) + '</b><div class="d igual">' + pct(V ? Dg / V * 100 : 0, 0) + ' de las ventas</div></div>' +
+    '<div class="dato"><small>' + (n > 1 ? 'Resultado medio al día' : 'Gasto por noche vendida') + '</small><b>' + eur(n > 1 ? R / n : (a.noches ? Dg / a.noches : 0)) + '</b></div><div class="dato"><small>Resultado por apartamento</small><b>' + eur(R / (S.D.apartamentos.length || 6)) + '</b><div class="d igual">en el periodo</div></div></div></section>';
+  if (n > 1 && n <= 92){
+    h += '<section class="bloque"><h2>Día a día</h2><div class="tabla-env"><table class="tabla"><thead><tr><th>Día</th><th>Ventas sin IVA</th><th>Gastos (reparto)</th><th>Resultado</th></tr></thead><tbody>';
+    for (var f = t.d0; f <= t.d1; f = sumD(f, 1)){ var v = (S.D.diario[f] || { ing: 0 }).ing / 1.1, g = gDias(cm, f, f), rr = v - g;
+      h += '<tr' + (f > hoyInforme() ? ' class="fut"' : '') + '><td>' + DIAS[new Date(f + 'T12:00:00Z').getUTCDay()].slice(0, 3) + ' ' + fCorta(f) + '</td><td>' + eur(v) + '</td><td>' + eur(g) + '</td><td class="' + (rr >= 0 ? 'sube' : 'baja') + '">' + eur(rr) + '</td></tr>'; }
+    h += '<tr class="tot"><td>Total</td><td>' + eur(V) + '</td><td>' + eur(Dg) + '</td><td>' + eur(R) + '</td></tr></tbody></table></div></section>';
+  }
+  h += '<p class="sub-txt" style="margin-top:12px">Ventas: ingresos de cada noche de estancia según Avirato, sin el 10 % de IVA. Gastos: la contabilidad de «Apartamentos Conde de Miranda» va por meses, así que se reparte el gasto de cada mes entre sus días' + (+t.d1.slice(5, 7) - 1 > mesCerrado() || t.d1.slice(0, 4) !== '2026' ? '; los meses sin cerrar (o de 2027) todavía no tienen todo el gasto y el resultado sale más alto de lo real' : '') + '.</p>';
+  return h;
+}
+
+/* ---------- Datos ---------- */
+function vDatos(){
+  var D = S.D, ds = Object.keys(D.diario);
+  return '<section class="bloque"><h2>Apartamentos</h2><div class="aptos">' + D.apartamentos.map(function(a){ return '<div><b>' + esc(a.n) + '</b><small>' + esc(/2 Hab/i.test(a.t) ? '2 habitaciones' : /1 Hab/i.test(a.t) ? '1 habitación' : 'apartamento') + '</small></div>'; }).join('') + '</div></section>' +
+    '<section class="bloque"><h2>De dónde salen los datos</h2><dl class="hechos">' +
+    '<div><dt>Ventas</dt><dd>Informes diarios de Avirato, carpeta de Drive «Info apARTments / Informe Facturación».</dd></div>' +
+    '<div><dt>Último informe</dt><dd>' + fFecha(D.informe) + '</dd></div>' +
+    '<div><dt>Meses</dt><dd>2025 y 2026 completos (resumen anual de Avirato). Ingresos con IVA del 10 %; la base sin IVA viene en cada mes.</dd></div>' +
+    '<div><dt>Día a día</dt><dd>Del ' + fFecha(ds[0]) + ' al ' + fFecha(ds[ds.length - 1]) + ' (los días futuros son reservas ya confirmadas).</dd></div>' +
+    '<div><dt>Gastos</dt><dd>' + (D.gastos ? 'Contabilidad de Monte Segade 2026, solo la carpeta «Apartamentos Conde de Miranda», hasta el ' + fFecha(D.gastos.ultimoAsiento) + '. Sin IVA.' : 'Pendientes.') + '</dd></div>' +
+    '<div><dt>Definiciones</dt><dd>Ocupación = noches vendidas ÷ (6 apartamentos × días). Precio medio noche = ingresos de alojamiento ÷ noches. RevPAR = base sin IVA ÷ (6 × días).</dd></div>' +
+    '</dl></section>';
+}
+
+/* ---------- Acciones ---------- */
+function actuar(act, v){
+  if (act === 'res-modo'){ S.res.modo = v; if (v === 'anio') S.res.anio = 2026; }
+  else if (act === 'res-mov'){
+    if (S.res.modo === 'dia' || S.res.modo === 'semana'){ var lim = limitesDia(), nd = sumD(S.res.dia, (+v) * (S.res.modo === 'dia' ? 1 : 7)); S.res.dia = nd < lim[0] ? lim[0] : nd > lim[1] ? lim[1] : nd; }
+    else S.res.mes = Math.max(0, Math.min(11, S.res.mes + (+v)));
+  }
+  else if (act === 'evo-met'){ S.evo.metrica = v; }
+  else if (act === 'ocu-mov'){ var ms = mesesDiario(), i = ms.indexOf(S.ocu.mes) + (+v); if (ms[i]){ S.ocu.mes = ms[i]; S.ocu.dia = ''; } }
+  else if (act === 'ocu-dia'){ S.ocu.dia = S.ocu.dia === v ? '' : v; }
+  else return;
+  repintar();
+}
+function cambiar(f, v){
+  if (f === 'res-mes'){ S.res.mes = +v; }
+  else if (f === 'res-dia' || f === 'res-desde' || f === 'res-hasta'){ if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return; var lim = limitesDia(); v = v < lim[0] ? lim[0] : v > lim[1] ? lim[1] : v; S.res[f.slice(4)] = v; }
+  else if (f === 'ocu-mes'){ S.ocu.mes = v; S.ocu.dia = ''; }
+  repintar();
+}
+
+/* ---------- Arranque ---------- */
+(async function(){
+  var s = leerSes();
+  if (s && s.t) cargar(s); else pintarAcceso();
+})();
+})();
+</script>
+</body>
+</html>
