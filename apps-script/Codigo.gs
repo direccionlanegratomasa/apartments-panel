@@ -285,5 +285,11 @@ function grupoResumen_(d){
   if (!grupoCuenta_(d && d.idToken)) throw falla_('No autorizado.');
   var D = leerDatos_(), G = D.gastos && D.gastos.centros && D.gastos.centros[0];
   return { ok: true, informe: D.informe, diario: D.diario, mensual: D.mensual, plazas: (D.apartamentos || []).length || 6,
-    gastos: G ? { anio: D.gastos.anio, ultimoAsiento: D.gastos.ultimoAsiento, meses: G.meses } : null, generado: new Date().toISOString() };
+    gastos: G ? { anio: D.gastos.anio, ultimoAsiento: D.gastos.ultimoAsiento, meses: G.meses, grupos: gruposPorMes_(G) } : null, generado: new Date().toISOString() };
+}
+/** { grupo: { mes: importe } } con los grupos de cuentas (Personal, Compras y aprovisionamientos, Suministros…). */
+function gruposPorMes_(G){
+  var o = {};
+  (G.cuentas || []).forEach(function(c){ var g = o[c.grupo] = o[c.grupo] || {}; Object.keys(c.meses || {}).forEach(function(m){ g[m] = Math.round(((g[m] || 0) + c.meses[m]) * 100) / 100; }); });
+  return o;
 }
